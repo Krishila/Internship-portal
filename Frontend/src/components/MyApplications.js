@@ -33,14 +33,8 @@ export default function MyApplications() {
 
             console.log("Applications:", response.data);
 
-            // =================================================
-            // IMPORTANT FIX
             // Backend response:
-            // {
-            //     success: true,
-            //     applications: [...]
-            // }
-            // =================================================
+            // { success: true, applications: [...] }
 
             if (response.data?.success) {
 
@@ -52,7 +46,7 @@ export default function MyApplications() {
 
             } else if (Array.isArray(response.data)) {
 
-                // Supports direct array response also
+                // Supports direct array response
                 setApplications(response.data);
 
             } else {
@@ -105,6 +99,7 @@ export default function MyApplications() {
         const statuses = [
             "Pending",
             "Submitted",
+            "Shortlisted",
             "Accepted",
             "Rejected",
         ];
@@ -126,6 +121,10 @@ export default function MyApplications() {
 
         if (status === "Rejected") {
             return "rejected";
+        }
+
+        if (status === "Shortlisted") {
+            return "shortlisted";
         }
 
         if (status === "Submitted") {
@@ -269,9 +268,14 @@ export default function MyApplications() {
                                 getStatusIndex(status);
 
 
+                            // =================================================
+                            // APPLICATION STEPS
+                            // =================================================
+
                             const steps = [
                                 "Pending",
                                 "Submitted",
+                                "Shortlisted",
                                 "Accepted",
                                 "Rejected",
                             ];
@@ -384,7 +388,9 @@ export default function MyApplications() {
                                             )}`}
                                         >
 
-                                            {status}
+                                            {status === "Shortlisted"
+                                                ? "⭐ Shortlisted"
+                                                : status}
 
                                         </span>
 
@@ -452,7 +458,9 @@ export default function MyApplications() {
 
                                                             <div className="timeline-label">
 
-                                                                {step}
+                                                                {step === "Shortlisted"
+                                                                    ? "⭐ Shortlisted"
+                                                                    : step}
 
                                                             </div>
 
@@ -469,6 +477,37 @@ export default function MyApplications() {
 
 
                                     </div>
+
+
+                                    {/* =====================================
+                                        SHORTLISTED MESSAGE
+                                    ====================================== */}
+
+                                    {status === "Shortlisted" && (
+
+                                        <div className="shortlisted-message">
+
+                                            <span className="shortlisted-icon">
+                                                ⭐
+                                            </span>
+
+                                            <div>
+
+                                                <strong>
+                                                    You have been shortlisted!
+                                                </strong>
+
+                                                <p>
+                                                    The employer has shortlisted
+                                                    your application. Please wait
+                                                    for further interview details.
+                                                </p>
+
+                                            </div>
+
+                                        </div>
+
+                                    )}
 
 
                                 </div>

@@ -2,22 +2,38 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import './ApplyForm.css';
 
+const emptyForm = {
+  full_name: '',
+  address: '',
+  phone: '',
+  education: '',
+  college: '',
+  gpa: '',
+  skills: '',
+  experience_level: '',
+  experience: '',
+  resume_link: ''
+};
+
+const programs = ['BSc CSIT', 'BIT', 'BCA', 'BE Computer', 'BIM', 'BBA'];
+
+const experienceLevels = [
+  'No experience',
+  'Less than 6 months',
+  '6 to 12 months',
+  'More than 1 year'
+];
+
 const ApplyForm = ({ internship, onCancel, onSuccess }) => {
   const token = localStorage.getItem('token');
+  const minGpa = Number(internship?.min_gpa) || 0;
 
-  const [appData, setAppData] = useState({
-    full_name: '',
-    address: '',
-    phone: '',
-    education: '',
-    gpa: '',
-    skills: '',
-    experience: '',
-    resume_link: ''
-  });
-
+  const [appData, setAppData] = useState(emptyForm);
+  const [skillInput, setSkillInput] = useState('');
   const [previewUrl, setPreviewUrl] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const skillList = appData.skills ? appData.skills.split(', ') : [];
 
   // =========================
   // HANDLE INPUT CHANGE
@@ -29,6 +45,36 @@ const ApplyForm = ({ internship, onCancel, onSuccess }) => {
       ...prev,
       [name]: value
     }));
+  };
+
+  // =========================
+  // SKILLS
+  // =========================
+  const addSkill = () => {
+    const list = [...skillList];
+
+    skillInput.split(',').forEach((item) => {
+      const skill = item.trim();
+      const exists = list.some((s) => s.toLowerCase() === skill.toLowerCase());
+      if (skill && !exists) list.push(skill);
+    });
+
+    setAppData((prev) => ({ ...prev, skills: list.join(', ') }));
+    setSkillInput('');
+  };
+
+  const removeSkill = (skill) => {
+    setAppData((prev) => ({
+      ...prev,
+      skills: skillList.filter((s) => s !== skill).join(', ')
+    }));
+  };
+
+  const handleSkillKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      addSkill();
+    }
   };
 
   // =========================
@@ -124,15 +170,28 @@ const ApplyForm = ({ internship, onCancel, onSuccess }) => {
       return;
     }
 
+    if (gpaValue < minGpa) {
+      alert(`Minimum GPA ${minGpa} is required for this internship.`);
+      return;
+    }
+
     // Check experience
-    if (!appData.experience.trim()) {
-      alert('Please enter your experience. If you have no experience, write "No experience".');
+    if (!appData.experience_level) {
+      alert('Please select your experience.');
       return;
     }
 
     setSubmitting(true);
 
     try {
+      const education = [appData.education.trim(), appData.college.trim()]
+        .filter(Boolean)
+        .join(' - ');
+
+      const experience = [appData.experience_level, appData.experience.trim()]
+        .filter(Boolean)
+        .join(': ');
+
       const applicationData = {
         internship_id: internship.id,
 
@@ -140,10 +199,10 @@ const ApplyForm = ({ internship, onCancel, onSuccess }) => {
         address: appData.address.trim(),
         phone: appData.phone.trim(),
 
-        education: appData.education.trim(),
+        education,
         gpa: gpaValue,
         skills: appData.skills.trim(),
-        experience: appData.experience.trim(),
+        experience,
 
         resume_link: appData.resume_link
       };
@@ -172,17 +231,8 @@ const ApplyForm = ({ internship, onCancel, onSuccess }) => {
       );
 
       // Clear form after successful application
-      setAppData({
-        full_name: '',
-        address: '',
-        phone: '',
-        education: '',
-        gpa: '',
-        skills: '',
-        experience: '',
-        resume_link: ''
-      });
-
+      setAppData(emptyForm);
+      setSkillInput('');
       setPreviewUrl(null);
 
       // Go back / refresh application list
@@ -220,12 +270,9 @@ const ApplyForm = ({ internship, onCancel, onSuccess }) => {
         className="standard-apply-form"
       >
 
-        {/* =========================
-            FULL NAME
-        ========================== */}
+        {/* FULL NAME */}
         <div className="form-group">
           <label>Full Name</label>
-
           <input
             type="text"
             name="full_name"
@@ -236,13 +283,9 @@ const ApplyForm = ({ internship, onCancel, onSuccess }) => {
           />
         </div>
 
-
-        {/* =========================
-            ADDRESS
-        ========================== */}
+        {/* ADDRESS */}
         <div className="form-group">
           <label>Address</label>
-
           <input
             type="text"
             name="address"
@@ -253,107 +296,132 @@ const ApplyForm = ({ internship, onCancel, onSuccess }) => {
           />
         </div>
 
-
-        {/* =========================
-            PHONE
-        ========================== */}
+        {/* PHONE */}
         <div className="form-group">
           <label>Phone</label>
-
           <input
-            type="text"
+            type="tel"
             name="phone"
-            placeholder="Phone Number"
+            placeholder="98XXXXXXXX"
+            pattern="9[678][0-9]{8}"
+            title="10 digit ko mobile number lekhnus"
             value={appData.phone}
             onChange={handleChange}
             required
           />
         </div>
 
-
-        {/* =========================
-            EDUCATION
-        ========================== */}
+        {/* EDUCATION */}
         <div className="form-group">
           <label>Education</label>
-
           <input
             type="text"
             name="education"
+            list="program-list"
             placeholder="e.g. BSc CSIT, BIT, BCA"
             value={appData.education}
             onChange={handleChange}
             required
           />
+          <datalist id="program-list">
+            {programs.map((p) => (
+              <option key={p} value={p} />
+            ))}
+          </datalist>
         </div>
 
+        {/* COLLEGE */}
+        <div className="form-group">
+          <label>College Name</label>
+          <input
+            type="text"
+            name="college"
+            placeholder="College Name"
+            value={appData.college}
+            onChange={handleChange}
+            required
+          />
+        </div>
 
-        {/* =========================
-            GPA
-        ========================== */}
+        {/* GPA */}
         <div className="form-group">
           <label>GPA</label>
-
           <input
             type="number"
             name="gpa"
             placeholder="e.g. 3.50"
-            min="0"
+            min={minGpa}
             max="4"
             step="0.01"
             value={appData.gpa}
             onChange={handleChange}
             required
           />
+          {minGpa > 0 && <small>Minimum GPA required: {minGpa}</small>}
         </div>
 
-
-        {/* =========================
-            SKILLS
-        ========================== */}
+        {/* SKILLS */}
         <div className="form-group">
           <label>Skills</label>
 
-          <textarea
-            name="skills"
-            placeholder="e.g. React, Node.js, MySQL, Java"
-            value={appData.skills}
-            onChange={handleChange}
-            rows="3"
-            required
-          />
+          {skillList.length > 0 && (
+            <div className="skill-chips">
+              {skillList.map((skill) => (
+                <button
+                  type="button"
+                  className="skill-chip"
+                  key={skill}
+                  onClick={() => removeSkill(skill)}
+                  aria-label={`Remove ${skill}`}
+                >
+                  {skill} ×
+                </button>
+              ))}
+            </div>
+          )}
 
-          <small>
-            Enter your skills separated by commas.
-          </small>
+          <input
+            type="text"
+            placeholder="Type a skill and press Enter"
+            value={skillInput}
+            onChange={(e) => setSkillInput(e.target.value)}
+            onKeyDown={handleSkillKeyDown}
+            onBlur={addSkill}
+            required={skillList.length === 0}
+          />
+          <small>e.g. React, Node.js, MySQL</small>
         </div>
 
-
-        {/* =========================
-            EXPERIENCE
-        ========================== */}
+        {/* EXPERIENCE */}
         <div className="form-group">
           <label>Experience</label>
+          <select
+            name="experience_level"
+            value={appData.experience_level}
+            onChange={handleChange}
+            required
+          >
+            <option value="">Select experience</option>
+            {experienceLevels.map((level) => (
+              <option key={level} value={level}>{level}</option>
+            ))}
+          </select>
+        </div>
 
+        <div className="form-group">
+          <label>Projects / Work Details (optional)</label>
           <textarea
             name="experience"
-            placeholder="Describe your experience or write No experience"
+            placeholder="Describe your projects, training or previous work"
             value={appData.experience}
             onChange={handleChange}
             rows="3"
-            required
           />
         </div>
 
-
-        {/* =========================
-            RESUME
-        ========================== */}
+        {/* RESUME */}
         <div className="form-group">
-
-          <label>
-            Upload Resume/CV
-          </label>
+          <label>Upload Resume/CV</label>
 
           <input
             type="file"
@@ -368,7 +436,6 @@ const ApplyForm = ({ internship, onCancel, onSuccess }) => {
 
           {previewUrl && (
             <div style={{ marginTop: '10px' }}>
-
               <small
                 style={{
                   color: '#64748b',
@@ -380,7 +447,6 @@ const ApplyForm = ({ internship, onCancel, onSuccess }) => {
               </small>
 
               {previewUrl.startsWith('data:image') ? (
-
                 <img
                   src={previewUrl}
                   alt="Resume Preview"
@@ -391,36 +457,22 @@ const ApplyForm = ({ internship, onCancel, onSuccess }) => {
                     border: '1px solid #cbd5e1'
                   }}
                 />
-
               ) : (
-
-                <p>
-                  Resume uploaded successfully.
-                </p>
-
+                <p>Resume uploaded successfully.</p>
               )}
-
             </div>
           )}
-
         </div>
 
-
-        {/* =========================
-            BUTTONS
-        ========================== */}
+        {/* BUTTONS */}
         <div className="form-actions">
-
           <button
             type="submit"
             className="btn-primary-submit"
             disabled={submitting}
           >
-            {submitting
-              ? 'Submitting...'
-              : 'Submit Application'}
+            {submitting ? 'Submitting...' : 'Submit Application'}
           </button>
-
 
           <button
             type="button"
@@ -430,7 +482,6 @@ const ApplyForm = ({ internship, onCancel, onSuccess }) => {
           >
             Cancel
           </button>
-
         </div>
 
       </form>

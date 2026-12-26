@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import axios from 'axios';
+import ForgotPassword from './ForgotPassword';
 
 const Login = ({ onLoginSuccess, onSwitchToRegister }) => {
   const [formData, setFormData] = useState({
@@ -9,6 +10,7 @@ const Login = ({ onLoginSuccess, onSwitchToRegister }) => {
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [forgot, setForgot] = useState(false);
 
   const handleChange = (e) => {
     setFormData({
@@ -48,6 +50,10 @@ const Login = ({ onLoginSuccess, onSwitchToRegister }) => {
     }
   };
 
+  if (forgot) {
+    return <ForgotPassword onBack={() => setForgot(false)} />;
+  }
+
   return (
     <div className="row justify-content-center align-items-center min-vh-100">
       <div className="col-12 col-md-6 col-lg-4">
@@ -83,7 +89,7 @@ const Login = ({ onLoginSuccess, onSwitchToRegister }) => {
                 />
               </div>
 
-              <div className="mb-4">
+              <div className="mb-2">
                 <label className="form-label small fw-bold">
                   Password
                 </label>
@@ -97,6 +103,16 @@ const Login = ({ onLoginSuccess, onSwitchToRegister }) => {
                   onChange={handleChange}
                   required
                 />
+              </div>
+
+              <div className="text-end mb-3">
+                <button
+                  type="button"
+                  className="btn btn-link p-0 small text-decoration-none"
+                  onClick={() => setForgot(true)}
+                >
+                  Forgot password?
+                </button>
               </div>
 
               <button

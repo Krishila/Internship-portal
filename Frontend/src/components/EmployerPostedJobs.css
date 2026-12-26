@@ -709,5 +709,23 @@
         max-width: 100%;
         text-align: left;
     }
+    .posted-requirements {
+  margin: 16px 0;
+}
+
+.posted-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.posted-tag {
+  padding: 4px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #f9fafb;
+  font-size: 13px;
+}
 
 }

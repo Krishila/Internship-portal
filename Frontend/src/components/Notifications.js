@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 
+// ADDED: MySQL le is_read 0/1 pathauchha, tesaile duitai handle garne
+const isRead = (n) =>
+    n.is_read === true || n.is_read === 1 || n.is_read === "1";
+
 export default function Notifications() {
     const [notifications, setNotifications] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -62,6 +66,51 @@ export default function Notifications() {
         }
     };
 
+    // ADDED: ek wota notification read garne
+    const markAsRead = async (id) => {
+        const target = notifications.find((n) => n.id === id);
+        if (!id || !target || isRead(target)) return;
+
+        setNotifications((prev) =>
+            prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n))
+        );
+
+        try {
+            const token = localStorage.getItem("token");
+            await axios.put(
+                `http://localhost:5000/api/user/notifications/${id}/read`,
+                {},
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+        } catch (error) {
+            console.error(
+                "Failed to mark as read:",
+                error.response?.data || error.message
+            );
+            fetchNotifications();
+        }
+    };
+
+    // ADDED: sabai read garne
+    const markAllAsRead = async () => {
+        setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
+
+        try {
+            const token = localStorage.getItem("token");
+            await axios.put(
+                "http://localhost:5000/api/user/notifications/read-all",
+                {},
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+        } catch (error) {
+            console.error(
+                "Failed to mark all as read:",
+                error.response?.data || error.message
+            );
+            fetchNotifications();
+        }
+    };
+
     useEffect(() => {
         let isMounted = true;
         let timeoutId;
@@ -84,6 +133,9 @@ export default function Notifications() {
         };
     }, []);
 
+    // ADDED: unread count
+    const unreadCount = notifications.filter((n) => !isRead(n)).length;
+
     return (
         <div className="container mt-4">
 
@@ -97,10 +149,20 @@ export default function Notifications() {
                     </p>
                 </div>
 
-                {notifications.length > 0 && (
-                    <span className="badge bg-danger rounded-pill px-3 py-2">
-                        {notifications.length} New
-                    </span>
+                {/* CHANGED: notifications.length -> unreadCount + Mark all button */}
+                {unreadCount > 0 && (
+                    <div className="d-flex align-items-center gap-2">
+                        <span className="badge bg-danger rounded-pill px-3 py-2">
+                            {unreadCount} New
+                        </span>
+
+                        <button
+                            className="btn btn-sm btn-outline-secondary"
+                            onClick={markAllAsRead}
+                        >
+                            Mark all as read
+                        </button>
+                    </div>
                 )}
             </div>
 
@@ -131,6 +193,8 @@ export default function Notifications() {
                         <div
                             key={notification.id || `notification-${index}`}
                             className="card border-0 shadow-sm mb-3"
+                            onClick={() => markAsRead(notification.id)} // ADDED
+                            style={{ cursor: "pointer" }} // ADDED
                         >
 
                             <div className="card-body">
@@ -162,7 +226,8 @@ export default function Notifications() {
                                                     "System Notification"}
                                             </h5>
 
-                                            {!notification.is_read && (
+                                            {/* CHANGED: !notification.is_read -> !isRead(notification) */}
+                                            {!isRead(notification) && (
                                                 <span className="badge bg-danger rounded-pill">
                                                     New
                                                 </span>

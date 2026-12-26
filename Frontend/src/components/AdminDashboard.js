@@ -1,907 +1,167 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import "./AdminDashboard.css";
+import AdminChart from "./AdminChart";
+
+const API = "http://localhost:5000/api/admin";
+
+const cards = [
+    { key: "users", label: "Total users", page: "admin-users" },
+    { key: "companies", label: "Companies", page: "admin-employers" },
+    { key: "internships", label: "Internships", page: "admin-verification" },
+    { key: "applications", label: "Applications", page: "admin-applications" },
+    { key: "pending", label: "Pending approvals", page: "admin-verification" },
+];
+
+const formatDate = (date) => {
+    const d = new Date(date);
+    return !date || Number.isNaN(d.getTime()) ? "N/A" : d.toLocaleDateString();
+};
 
 export default function AdminDashboard({ onNavigate }) {
-
-    // =====================================================
-    // STATS
-    // =====================================================
-
-    const [stats, setStats] = useState({
-        users: 0,
-        companies: 0,
-        internships: 0,
-        applications: 0,
-        pending: 0,
-        pendingInternships: 0,
-        pendingCompanies: 0,
-    });
-
-    // =====================================================
-    // PENDING DATA
-    // =====================================================
-
-    const [pendingInternships, setPendingInternships] = useState([]);
-    const [pendingEmployers, setPendingEmployers] = useState([]);
-
-    // =====================================================
-    // LOADING
-    // =====================================================
-
+    const [stats, setStats] = useState({});
+    const [internships, setInternships] = useState([]);
+    const [employers, setEmployers] = useState([]);
+    const [tab, setTab] = useState("internships");
     const [loading, setLoading] = useState(true);
-    const [pendingLoading, setPendingLoading] = useState(true);
-
-    // =====================================================
-    // ERROR
-    // =====================================================
-
     const [error, setError] = useState("");
+    const [pendingFailed, setPendingFailed] = useState(false);
+    const [updatedAt, setUpdatedAt] = useState("");
 
-    // =====================================================
-    // FETCH ON PAGE LOAD
-    // =====================================================
-
-    useEffect(() => {
-        fetchDashboardData();
-    }, []);
-
-    // =====================================================
-    // FETCH DASHBOARD DATA
-    // =====================================================
-
-    const fetchDashboardData = async () => {
-
+    const fetchData = useCallback(async () => {
         const token = localStorage.getItem("token");
-
         if (!token) {
-            setError("Admin login session not found.");
+            setError("Admin login session not found. Please log in again.");
             setLoading(false);
-            setPendingLoading(false);
             return;
         }
 
-        const config = {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
-        };
+        const config = { headers: { Authorization: `Bearer ${token}` } };
+        setLoading(true);
+        setError("");
 
-        // =================================================
-        // FETCH STATS
-        // =================================================
+        const [statsRes, pendingRes] = await Promise.allSettled([
+            axios.get(`${API}/stats`, config),
+            axios.get(`${API}/pending`, config),
+        ]);
 
-        try {
+        const next = statsRes.status === "fulfilled" ? { ...statsRes.value.data } : null;
 
-            setLoading(true);
-
-            const response = await axios.get(
-                "http://localhost:5000/api/admin/stats",
-                config
-            );
-
-            const data = response.data || {};
-
-            setStats({
-                users: Number(data.users) || 0,
-                companies: Number(data.companies) || 0,
-                internships: Number(data.internships) || 0,
-                applications: Number(data.applications) || 0,
-                pending: Number(data.pending) || 0,
-                pendingInternships:
-                    Number(data.pendingInternships) || 0,
-                pendingCompanies:
-                    Number(data.pendingCompanies) || 0,
-            });
-
-        } catch (err) {
-
-            console.error(
-                "Admin stats error:",
-                err.response?.data || err.message
-            );
-
-            setError(
-                err.response?.data?.message ||
-                "Failed to load dashboard statistics."
-            );
-
-        } finally {
-
-            setLoading(false);
+        if (pendingRes.status === "fulfilled") {
+            const data = pendingRes.value.data || {};
+            const jobs = Array.isArray(data.internships) ? data.internships : [];
+            const firms = Array.isArray(data.employers) ? data.employers : [];
+            setInternships(jobs);
+            setEmployers(firms);
+            if (next) next.pending = jobs.length + firms.length;
         }
+        setPendingFailed(pendingRes.status === "rejected");
 
-        // =================================================
-        // FETCH PENDING APPROVALS
-        // =================================================
+        if (next) setStats(next);
 
-        try {
-
-            setPendingLoading(true);
-
-            const response = await axios.get(
-                "http://localhost:5000/api/admin/pending",
-                config
-            );
-
-            const data = response.data || {};
-
-            const internships =
-                Array.isArray(data.internships)
-                    ? data.internships
-                    : [];
-
-            const employers =
-                Array.isArray(data.employers)
-                    ? data.employers
-                    : [];
-
-            setPendingInternships(internships);
-            setPendingEmployers(employers);
-
-            // Keep pending numbers synchronized
-            setStats((previous) => ({
-                ...previous,
-
-                pending:
-                    internships.length +
-                    employers.length,
-
-                pendingInternships:
-                    internships.length,
-
-                pendingCompanies:
-                    employers.length,
-            }));
-
-        } catch (err) {
-
-            console.error(
-                "Pending approvals error:",
-                err.response?.data || err.message
-            );
-
-        } finally {
-
-            setPendingLoading(false);
+        const failed = [statsRes, pendingRes].find((r) => r.status === "rejected");
+        if (failed) {
+            setError(failed.reason.response?.data?.message || "Failed to load dashboard data.");
+        } else {
+            setUpdatedAt(new Date().toLocaleTimeString());
         }
-    };
+        setLoading(false);
+    }, []);
 
-    // =====================================================
-    // REFRESH
-    // =====================================================
+    useEffect(() => {
+        fetchData();
+    }, [fetchData]);
 
-    const handleRefresh = () => {
-        fetchDashboardData();
-    };
+    const go = (page) => onNavigate?.(page);
 
-    // =====================================================
-    // NAVIGATION HELPER
-    // =====================================================
-
-    const navigateTo = (page) => {
-
-        if (typeof onNavigate === "function") {
-            onNavigate(page);
-        }
-
-    };
-
-    // =====================================================
-    // FORMAT DATE
-    // =====================================================
-
-    const formatDate = (date) => {
-
-        if (!date) {
-            return "N/A";
-        }
-
-        try {
-
-            return new Date(date).toLocaleDateString();
-
-        } catch {
-
-            return "N/A";
-        }
-    };
-
-    // =====================================================
-    // RENDER
-    // =====================================================
+    const isJobs = tab === "internships";
+    const rows = isJobs ? internships : employers;
+    const reviewPage = isJobs ? "admin-verification" : "admin-employers";
 
     return (
-        <div className="admin-dashboard">
-
-            {/* =================================================
-                PAGE HEADER
-            ================================================= */}
-
-            <div className="admin-page-header">
-
+        <div className="ad">
+            <header className="ad-header">
                 <div>
-
-                    <h1>
-                        Admin Dashboard
-                    </h1>
-
-                    <p>
-                        Manage companies, internships,
-                        users and applications.
-                    </p>
-
+                    <h1>Admin Dashboard</h1>
+                    <p>{updatedAt ? `Last updated at ${updatedAt}` : "Overview of the portal"}</p>
                 </div>
-
-                <button
-                    className="refresh-btn"
-                    onClick={handleRefresh}
-                    disabled={loading || pendingLoading}
-                >
-                    🔄 Refresh
+                <button type="button" className="ad-btn" onClick={fetchData} disabled={loading}>
+                    {loading ? "Refreshing..." : "Refresh"}
                 </button>
+            </header>
 
+            {error && <div className="ad-error" role="alert">{error}</div>}
+
+            <div className="ad-stats">
+                {cards.map(({ key, label, page }) => (
+                    <button type="button" key={key} className={`ad-stat ad-${key}`} onClick={() => go(page)}>
+                        <strong>{loading ? "..." : stats[key] ?? "-"}</strong>
+                        <span>{label}</span>
+                    </button>
+                ))}
             </div>
 
+            <AdminChart stats={stats} />
 
-            {/* =================================================
-                ERROR
-            ================================================= */}
-
-            {error && (
-                <div className="admin-error">
-                    {error}
-                </div>
-            )}
-
-
-            {/* =================================================
-                STAT CARDS
-            ================================================= */}
-
-            <div className="admin-stats-grid">
-
-
-                {/* =================================================
-                    USERS
-                ================================================= */}
-
-                <button
-                    type="button"
-                    className="admin-stat-card clickable-card"
-                    onClick={() =>
-                        navigateTo("admin-users")
-                    }
-                >
-
-                    <div className="stat-icon">
-                        👥
+            <section className="ad-panel">
+                <div className="ad-panel-head">
+                    <h2>Pending approvals</h2>
+                    <div className="ad-tabs">
+                        <button type="button" className={isJobs ? "active" : ""}
+                            onClick={() => setTab("internships")}>
+                            Internships ({internships.length})
+                        </button>
+                        <button type="button" className={!isJobs ? "active" : ""}
+                            onClick={() => setTab("companies")}>
+                            Companies ({employers.length})
+                        </button>
                     </div>
-
-                    <div>
-
-                        <span>
-                            Total Users
-                        </span>
-
-                        <h2>
-                            {loading
-                                ? "..."
-                                : stats.users}
-                        </h2>
-
-                    </div>
-
-                </button>
-
-
-                {/* =================================================
-                    COMPANIES
-                ================================================= */}
-
-                <button
-                    type="button"
-                    className="admin-stat-card clickable-card"
-                    onClick={() =>
-                        navigateTo("admin-employers")
-                    }
-                >
-
-                    <div className="stat-icon">
-                        🏢
-                    </div>
-
-                    <div>
-
-                        <span>
-                            Companies
-                        </span>
-
-                        <h2>
-                            {loading
-                                ? "..."
-                                : stats.companies}
-                        </h2>
-
-                    </div>
-
-                </button>
-
-
-                {/* =================================================
-                    INTERNSHIPS
-                ================================================= */}
-
-                <button
-                    type="button"
-                    className="admin-stat-card clickable-card"
-                    onClick={() =>
-                        navigateTo("admin-verification")
-                    }
-                >
-
-                    <div className="stat-icon">
-                        💼
-                    </div>
-
-                    <div>
-
-                        <span>
-                            Internships
-                        </span>
-
-                        <h2>
-                            {loading
-                                ? "..."
-                                : stats.internships}
-                        </h2>
-
-                    </div>
-
-                </button>
-
-
-                {/* =================================================
-                    APPLICATIONS
-                ================================================= */}
-
-                <button
-                    type="button"
-                    className="admin-stat-card clickable-card"
-                    onClick={() =>
-                        navigateTo("admin-applications")
-                    }
-                >
-
-                    <div className="stat-icon">
-                        📄
-                    </div>
-
-                    <div>
-
-                        <span>
-                            Applications
-                        </span>
-
-                        <h2>
-                            {loading
-                                ? "..."
-                                : stats.applications}
-                        </h2>
-
-                    </div>
-
-                </button>
-
-
-                {/* =================================================
-                    PENDING
-                ================================================= */}
-
-                <button
-                    type="button"
-                    className="admin-stat-card pending-card clickable-card"
-                    onClick={() =>
-                        navigateTo("admin-verification")
-                    }
-                >
-
-                    <div className="stat-icon">
-                        ⏳
-                    </div>
-
-                    <div>
-
-                        <span>
-                            Pending Approvals
-                        </span>
-
-                        <h2>
-                            {loading
-                                ? "..."
-                                : stats.pending}
-                        </h2>
-
-                    </div>
-
-                </button>
-
-            </div>
-
-
-            {/* =================================================
-                MANAGEMENT
-            ================================================= */}
-
-            <div className="admin-section">
-
-                <div className="section-heading">
-
-                    <h2>
-                        Management
-                    </h2>
-
-                    <p>
-                        Quick access to administration pages.
-                    </p>
-
                 </div>
 
-
-                <div className="admin-menu-grid">
-
-
-                    {/* =================================================
-                        COMPANIES
-                    ================================================= */}
-
-                    <button
-                        type="button"
-                        className="admin-menu-card"
-                        onClick={() =>
-                            navigateTo("admin-employers")
-                        }
-                    >
-
-                        <div className="menu-icon">
-                            🏢
-                        </div>
-
-                        <div>
-
-                            <h3>
-                                Companies
-                            </h3>
-
-                            <p>
-                                Verify and manage employers
-                            </p>
-
-                        </div>
-
-                    </button>
-
-
-                    {/* =================================================
-                        INTERNSHIPS
-                    ================================================= */}
-
-                    <button
-                        type="button"
-                        className="admin-menu-card"
-                        onClick={() =>
-                            navigateTo("admin-verification")
-                        }
-                    >
-
-                        <div className="menu-icon">
-                            💼
-                        </div>
-
-                        <div>
-
-                            <h3>
-                                Internships
-                            </h3>
-
-                            <p>
-                                Approve and manage listings
-                            </p>
-
-                        </div>
-
-                    </button>
-
-
-                    {/* =================================================
-                        USERS
-                    ================================================= */}
-
-                    <button
-                        type="button"
-                        className="admin-menu-card"
-                        onClick={() =>
-                            navigateTo("admin-users")
-                        }
-                    >
-
-                        <div className="menu-icon">
-                            👥
-                        </div>
-
-                        <div>
-
-                            <h3>
-                                Users
-                            </h3>
-
-                            <p>
-                                Manage students and employers
-                            </p>
-
-                        </div>
-
-                    </button>
-
-
-                    {/* =================================================
-                        APPLICATIONS
-                    ================================================= */}
-
-                    <button
-                        type="button"
-                        className="admin-menu-card"
-                        onClick={() =>
-                            navigateTo("admin-applications")
-                        }
-                    >
-
-                        <div className="menu-icon">
-                            📄
-                        </div>
-
-                        <div>
-
-                            <h3>
-                                Applications
-                            </h3>
-
-                            <p>
-                                Monitor all applications
-                            </p>
-
-                        </div>
-
-                    </button>
-
-
-                    {/* =================================================
-                        NOTIFICATIONS
-                    ================================================= */}
-
-                    <button
-                        type="button"
-                        className="admin-menu-card"
-                        onClick={() =>
-                            navigateTo("notifications")
-                        }
-                    >
-
-                        <div className="menu-icon">
-                            🔔
-                        </div>
-
-                        <div>
-
-                            <h3>
-                                Notifications
-                            </h3>
-
-                            <p>
-                                View system notifications
-                            </p>
-
-                        </div>
-
-                    </button>
-
-                </div>
-
-            </div>
-
-
-            {/* =================================================
-                PENDING APPROVALS
-            ================================================= */}
-
-            <div className="admin-section">
-
-                {/* HEADER */}
-
-                <div className="approval-header">
-
-                    <div>
-
-                        <h2>
-                            Pending Approvals
-                        </h2>
-
-                        <p>
-                            Review companies and internship
-                            listings waiting for approval.
-                        </p>
-
-                    </div>
-
-                    <button
-                        type="button"
-                        className="view-all-btn"
-                        onClick={() =>
-                            navigateTo("admin-verification")
-                        }
-                    >
-                        View All
-                    </button>
-
-                </div>
-
-
-                {/* =================================================
-                    PENDING CONTENT
-                ================================================= */}
-
-                <div className="approval-box">
-
-
-                    {/* =================================================
-                        LOADING
-                    ================================================= */}
-
-                    {pendingLoading && (
-
-                        <div className="approval-empty">
-
-                            <span>
-                                Loading pending approvals...
-                            </span>
-
-                        </div>
-
-                    )}
-
-
-                    {/* =================================================
-                        NO PENDING DATA
-                    ================================================= */}
-
-                    {!pendingLoading &&
-                        pendingInternships.length === 0 &&
-                        pendingEmployers.length === 0 && (
-
-                            <div className="approval-empty">
-
-                                <div className="empty-icon">
-                                    ✅
-                                </div>
-
-                                <h3>
-                                    No Pending Approvals
-                                </h3>
-
-                                <p>
-                                    There are currently no companies
-                                    or internships waiting for approval.
-                                </p>
-
-                            </div>
-
-                        )}
-
-
-                    {/* =================================================
-                        PENDING INTERNSHIPS
-                    ================================================= */}
-
-                    {!pendingLoading &&
-                        pendingInternships.length > 0 && (
-
-                            <>
-
-                                <div className="approval-subheading">
-
-                                    <h3>
-                                        💼 Internship Listings
-                                    </h3>
-
-                                    <span>
-                                        {pendingInternships.length}
-                                    </span>
-
-                                </div>
-
-
-                                {pendingInternships.map(
-                                    (internship) => (
-
-                                        <div
-                                            className="approval-item"
-                                            key={
-                                                internship.id ||
-                                                internship._id
-                                            }
-                                        >
-
-                                            <div className="approval-left">
-
-                                                <div className="approval-icon">
-                                                    💼
-                                                </div>
-
-                                                <div>
-
-                                                    <h3>
-                                                        {
-                                                            internship.title ||
-                                                            "Untitled Internship"
-                                                        }
-                                                    </h3>
-
-                                                    <p>
-                                                        <strong>
-                                                            Company:
-                                                        </strong>{" "}
-                                                        {
-                                                            internship.company ||
-                                                            "N/A"
-                                                        }
-                                                    </p>
-
-                                                    <p>
-                                                        <strong>
-                                                            Location:
-                                                        </strong>{" "}
-                                                        {
-                                                            internship.location ||
-                                                            "N/A"
-                                                        }
-                                                    </p>
-
-                                                    <p className="approval-date">
-                                                        Posted:{" "}
-                                                        {
-                                                            formatDate(
-                                                                internship.created_at
-                                                            )
-                                                        }
-                                                    </p>
-
-                                                </div>
-
-                                            </div>
-
-
-                                            <button
-                                                type="button"
-                                                className="approve-page-btn"
-                                                onClick={() =>
-                                                    navigateTo(
-                                                        "admin-verification"
-                                                    )
-                                                }
-                                            >
+                {loading ? (
+                    <p className="ad-empty">Loading...</p>
+                ) : pendingFailed ? (
+                    <p className="ad-empty">Could not load pending approvals. Press Refresh to try again.</p>
+                ) : rows.length === 0 ? (
+                    <p className="ad-empty">Nothing waiting for approval.</p>
+                ) : (
+                    <div className="ad-table">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>{isJobs ? "Title" : "Company"}</th>
+                                    <th>{isJobs ? "Company" : "Email"}</th>
+                                    <th>{isJobs ? "Posted" : "Status"}</th>
+                                    <th aria-label="Action" />
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {rows.map((row) => (
+                                    <tr key={row.id || row._id}>
+                                        <td>
+                                            {isJobs
+                                                ? row.title || "Untitled internship"
+                                                : row.company_name || row.name || row.company || "Company"}
+                                        </td>
+                                        <td>{(isJobs ? row.company : row.email) || "N/A"}</td>
+                                        <td>
+                                            {isJobs
+                                                ? formatDate(row.created_at)
+                                                : row.verification_status || "Pending"}
+                                        </td>
+                                        <td>
+                                            <button type="button" className="ad-btn ad-primary"
+                                                onClick={() => go(reviewPage)}>
                                                 Review
                                             </button>
-
-                                        </div>
-
-                                    )
-                                )}
-
-                            </>
-
-                        )}
-
-
-                    {/* =================================================
-                        PENDING COMPANIES
-                    ================================================= */}
-
-                    {!pendingLoading &&
-                        pendingEmployers.length > 0 && (
-
-                            <>
-
-                                <div className="approval-subheading">
-
-                                    <h3>
-                                        🏢 Company Verification
-                                    </h3>
-
-                                    <span>
-                                        {pendingEmployers.length}
-                                    </span>
-
-                                </div>
-
-
-                                {pendingEmployers.map(
-                                    (employer) => (
-
-                                        <div
-                                            className="approval-item"
-                                            key={
-                                                employer.id ||
-                                                employer._id
-                                            }
-                                        >
-
-                                            <div className="approval-left">
-
-                                                <div className="approval-icon">
-                                                    🏢
-                                                </div>
-
-                                                <div>
-
-                                                    <h3>
-                                                        {
-                                                            employer.company_name ||
-                                                            employer.name ||
-                                                            employer.company ||
-                                                            "Company"
-                                                        }
-                                                    </h3>
-
-                                                    <p>
-                                                        <strong>
-                                                            Email:
-                                                        </strong>{" "}
-                                                        {
-                                                            employer.email ||
-                                                            "N/A"
-                                                        }
-                                                    </p>
-
-                                                    <p>
-                                                        <strong>
-                                                            Status:
-                                                        </strong>{" "}
-                                                        {
-                                                            employer.verification_status ||
-                                                            "Pending"
-                                                        }
-                                                    </p>
-
-                                                </div>
-
-                                            </div>
-
-
-                                            <button
-                                                type="button"
-                                                className="approve-page-btn"
-                                                onClick={() =>
-                                                    navigateTo(
-                                                        "admin-employers"
-                                                    )
-                                                }
-                                            >
-                                                Review
-                                            </button>
-
-                                        </div>
-
-                                    )
-                                )}
-
-                            </>
-
-                        )}
-
-                </div>
-
-            </div>
-
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </section>
         </div>
     );
 }

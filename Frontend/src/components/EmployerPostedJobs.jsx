@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import './EmployerPostedJobs.css';
+import './InternshipModal.css';
 
 function EmployerPostedJobs() {
   const [internships, setInternships] = useState([]);
@@ -10,6 +11,9 @@ function EmployerPostedJobs() {
   // NEW: Search and filter
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+
+  // View Details popup
+  const [selectedJob, setSelectedJob] = useState(null);
 
   const token = localStorage.getItem('token');
 
@@ -400,68 +404,15 @@ function EmployerPostedJobs() {
                       </div>
 
 
-                      {/* CARD DETAILS */}
+                      {/* VIEW DETAILS BUTTON */}
 
-                      <div className="job-details">
-
-                        <div className="job-detail">
-
-                          <span className="detail-label">
-                            Location
-                          </span>
-
-                          <strong>
-                            {internship.location || 'N/A'}
-                          </strong>
-
-                        </div>
-
-
-                        <div className="job-detail">
-
-                          <span className="detail-label">
-                            Stipend
-                          </span>
-
-                          <strong>
-                            {internship.stipend || 'N/A'}
-                          </strong>
-
-                        </div>
-
-
-                        <div className="job-detail">
-
-                          <span className="detail-label">
-                            Application Deadline
-                          </span>
-
-                          <strong>
-                            {formatDate(
-                              internship.deadline
-                            )}
-                          </strong>
-
-                        </div>
-
-                      </div>
-
-
-                      {/* DESCRIPTION */}
-
-                      {internship.description && (
-                        <div className="job-description">
-
-                          <span className="detail-label">
-                            Description
-                          </span>
-
-                          <p>
-                            {internship.description}
-                          </p>
-
-                        </div>
-                      )}
+                      <button
+                        type="button"
+                        className="details-btn"
+                        onClick={() => setSelectedJob(internship)}
+                      >
+                        View Details
+                      </button>
 
 
                       {/* CARD FOOTER */}
@@ -487,6 +438,50 @@ function EmployerPostedJobs() {
           )}
 
         </>
+      )}
+
+
+      {/* ==========================================
+          VIEW DETAILS POPUP
+      ========================================== */}
+
+      {selectedJob && (
+        <div
+          className="job-modal-bg"
+          onClick={() => setSelectedJob(null)}
+        >
+          <div
+            className="job-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3>{selectedJob.title}</h3>
+
+            {[
+              ['Company', selectedJob.company],
+              ['Location', selectedJob.location],
+              ['Stipend', selectedJob.stipend],
+              ['Application Deadline', formatDate(selectedJob.deadline)],
+              ['Description', selectedJob.description],
+              ['Education', selectedJob.education_requirement],
+              ['Minimum GPA', selectedJob.minimum_gpa],
+              ['Skills', selectedJob.required_skills],
+              ['Experience', selectedJob.experience_requirement],
+            ].map(([label, value]) => (
+              <div className="job-modal-row" key={label}>
+                <strong>{label}</strong>
+                <p>{value || 'N/A'}</p>
+              </div>
+            ))}
+
+            <button
+              type="button"
+              className="details-btn"
+              onClick={() => setSelectedJob(null)}
+            >
+              Close
+            </button>
+          </div>
+        </div>
       )}
 
     </div>

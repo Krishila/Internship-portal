@@ -1,743 +1,566 @@
-const db = require('../config/db');
+const db = require("../config/db");
 
 
-// ======================================================
-// 1. GET ALL INTERNSHIPS
-//
-// STUDENT  -> Admin Approved internships only
-// EMPLOYER -> Own internships immediately
-// ADMIN    -> All internships
-// ======================================================
+// =====================================================
+// SCHEDULE INTERVIEW
+// POST /api/interviews
+// =====================================================
 
-exports.getAllInternships = (req, res) => {
+exports.scheduleInterview = (req, res) => {
 
-    const userId = req.user.id;
-
-    const userRole =
-        String(req.user.role || '').toLowerCase();
-
-    let query = '';
-    let params = [];
-
-    // ==================================================
-    // STUDENT
-    // Only Admin Approved internships
-    // ==================================================
-
-    if (userRole === 'student') {
-
-        query = `
-            SELECT
-                id,
-                title,
-                company,
-                location,
-                description,
-                stipend,
-                deadline,
-                education_requirement,
-                required_skills,
-                minimum_gpa,
-                experience_requirement,
-                posted_by
-            FROM internships
-            WHERE is_approved = 1
-            AND verification_status = 'Approved'
-            AND (
-                deadline >= CURDATE()
-                OR deadline IS NULL
-            )
-            ORDER BY id DESC
-        `;
-    }
-
-    // ==================================================
-    // EMPLOYER
-    // Own internships immediately visible
-    //
-    // IMPORTANT:
-    // No approval condition here.
-    // ==================================================
-
-    else if (userRole === 'employer') {
-
-        query = `
-            SELECT
-                id,
-                title,
-                company,
-                location,
-                description,
-                stipend,
-                deadline,
-                education_requirement,
-                required_skills,
-                minimum_gpa,
-                experience_requirement,
-                posted_by
-            FROM internships
-            WHERE posted_by = ?
-            ORDER BY id DESC
-        `;
-
-        params = [userId];
-    }
-
-    // ==================================================
-    // ADMIN
-    // Admin sees all
-    // ==================================================
-
-    else if (userRole === 'admin') {
-
-        query = `
-            SELECT *
-            FROM internships
-            ORDER BY id DESC
-        `;
-    }
-
-    else {
-
-        return res.status(403).json({
-            message: 'Unauthorized role.'
-        });
-    }
-
-
-    // ==================================================
-    // DATABASE
-    // ==================================================
-
-    db.query(
-        query,
-        params,
-        (err, rows) => {
-
-            if (err) {
-
-                console.error(
-                    'Get Internships Error:',
-                    err
-                );
-
-                return res.status(500).json({
-                    message:
-                        'Database error: ' +
-                        err.message
-                });
-            }
-
-            return res.json(rows);
-        }
-    );
-};
-
-
-// ======================================================
-// 2. CREATE INTERNSHIP
-//
-// Employer:
-//   - Immediately visible to employer
-//   - Hidden from students
-//   - Goes to admin pending list
-//
-// Admin:
-//   - Also created as pending
-// ======================================================
-
-exports.createInternship = (req, res) => {
+    const employerId = req.user.id;
 
     const {
-        title,
-        company,
+        application_id,
+        interview_date,
+        interview_time,
+        mode,
+        meeting_link,
         location,
-        description,
-        stipend,
-        deadline,
-        education_requirement,
-        required_skills,
-        minimum_gpa,
-        experience_requirement
+        notes
     } = req.body;
 
 
-    const userId =
-        req.user ? req.user.id : null;
+    console.log("=================================");
+    console.log("SCHEDULE INTERVIEW REQUEST");
+    console.log("Employer ID:", employerId);
+    console.log("Application ID:", application_id);
+    console.log("Date:", interview_date);
+    console.log("Time:", interview_time);
+    console.log("Mode:", mode);
+    console.log("Meeting Link:", meeting_link);
+    console.log("Location:", location);
+    console.log("Notes:", notes);
+    console.log("=================================");
 
 
-    // ==================================================
+    // =================================================
     // VALIDATION
-    // ==================================================
+    // =================================================
 
     if (
-        !title ||
-        !company ||
-        !location ||
-        !description
+        !application_id ||
+        !interview_date ||
+        !interview_time ||
+        !mode
     ) {
 
         return res.status(400).json({
+            success: false,
             message:
-                'Title, company, location and description are required.'
+                "Application, interview date, interview time and mode are required."
         });
     }
 
 
-    if (!userId) {
-
-        return res.status(401).json({
-            message:
-                'User authentication required.'
-        });
-    }
-
-
-    // ==================================================
-    // DEADLINE
-    // ==================================================
-
-    const finalDeadline =
-        !deadline ||
-        (
-            typeof deadline === 'string' &&
-            deadline.trim() === ''
-        )
-            ? null
-            : deadline;
-
-
-    // ==================================================
-    // CREATE
-    //
-    // Important:
-    // Employer does NOT need approval to see own post.
-    //
-    // But Student DOES need Admin approval.
-    // ==================================================
-
-    const query = `
-        INSERT INTO internships
-        (
-            title,
-            company,
-            location,
-            description,
-            stipend,
-            deadline,
-            education_requirement,
-            required_skills,
-            minimum_gpa,
-            experience_requirement,
-            posted_by,
-            is_approved,
-            verification_status
-        )
-        VALUES
-        (
-            ?, ?, ?, ?, ?, ?,
-            ?, ?, ?, ?,
-            ?, 0, 'Pending'
-        )
-    `;
-
-
-    db.query(
-        query,
-        [
-            title,
-            company,
-            location,
-            description,
-            stipend || null,
-            finalDeadline,
-
-            education_requirement || null,
-            required_skills || null,
-            minimum_gpa || null,
-            experience_requirement || null,
-
-            userId
-        ],
-        (err, result) => {
-
-            if (err) {
-
-                console.error(
-                    'Create Internship Error:',
-                    err
-                );
-
-                return res.status(500).json({
-                    message:
-                        'Database error: ' +
-                        err.message
-                });
-            }
-
-
-            const internshipId =
-                result.insertId;
-
-
-            // ==================================================
-            // NOTIFY ADMIN
-            // ==================================================
-
-            const adminQuery = `
-                SELECT id
-                FROM users
-                WHERE LOWER(role) = 'admin'
-            `;
-
-
-            db.query(
-                adminQuery,
-                (adminErr, admins) => {
-
-                    if (adminErr) {
-
-                        console.error(
-                            'Admin Query Error:',
-                            adminErr
-                        );
-
-                        // Internship already created.
-                        return res.status(201).json({
-
-                            message:
-                                'Internship posted successfully.',
-
-                            internshipId
-                        });
-                    }
-
-
-                    // ==================================================
-                    // NO ADMIN FOUND
-                    // ==================================================
-
-                    if (
-                        !admins ||
-                        admins.length === 0
-                    ) {
-
-                        return res.status(201).json({
-
-                            message:
-                                'Internship posted successfully.',
-
-                            internshipId
-                        });
-                    }
-
-
-                    // ==================================================
-                    // ADMIN NOTIFICATION
-                    //
-                    // Keep this compatible with the existing
-                    // notifications table.
-                    // ==================================================
-
-                    const notificationQuery = `
-                        INSERT INTO notifications
-                        (
-                            user_id,
-                            title,
-                            message
-                        )
-                        VALUES (?, ?, ?)
-                    `;
-
-
-                    let completed = 0;
-
-
-                    admins.forEach((admin) => {
-
-                        const message =
-                            `New internship "${title}" has been posted and is waiting for admin approval.`;
-
-
-                        db.query(
-                            notificationQuery,
-                            [
-                                admin.id,
-                                'New Internship Pending',
-                                message
-                            ],
-                            (notificationErr) => {
-
-                                if (notificationErr) {
-
-                                    console.error(
-                                        'Admin Notification Error:',
-                                        notificationErr
-                                    );
-                                }
-
-
-                                completed++;
-
-
-                                if (
-                                    completed ===
-                                    admins.length
-                                ) {
-
-                                    return res.status(201).json({
-
-                                        message:
-                                            'Internship posted successfully.',
-
-                                        internshipId
-                                    });
-                                }
-                            }
-                        );
-                    });
-                }
-            );
-        }
-    );
-};
-
-
-// ======================================================
-// 3. GET PENDING INTERNSHIPS
-// ADMIN ONLY
-// ======================================================
-
-exports.getPendingInternships = (req, res) => {
-
-    const query = `
-        SELECT
-            i.*,
-            u.name AS posted_by_name,
-            u.email AS posted_by_email
-        FROM internships i
-
-        LEFT JOIN users u
-            ON i.posted_by = u.id
-
-        WHERE i.is_approved = 0
-        AND i.verification_status = 'Pending'
-
-        ORDER BY i.id DESC
-    `;
-
-
-    db.query(
-        query,
-        (err, rows) => {
-
-            if (err) {
-
-                console.error(
-                    'Get Pending Internships Error:',
-                    err
-                );
-
-                return res.status(500).json({
-                    message:
-                        'Database error: ' +
-                        err.message
-                });
-            }
-
-
-            return res.json(rows);
-        }
-    );
-};
-
-
-// ======================================================
-// 4. ADMIN APPROVE / REJECT
-// ======================================================
-
-exports.updateInternshipVerification = (
-    req,
-    res
-) => {
-
-    const internshipId =
-        req.params.id;
-
-    const { status } =
-        req.body;
-
-
-    // ==================================================
-    // VALIDATION
-    // ==================================================
-
-    if (
-        !['Approved', 'Rejected']
-            .includes(status)
-    ) {
+    // =================================================
+    // VALIDATE MODE
+    // =================================================
+
+    if (!["Online", "Offline"].includes(mode)) {
 
         return res.status(400).json({
-            message:
-                'Status must be Approved or Rejected.'
+            success: false,
+            message: "Invalid interview mode."
         });
     }
 
 
-    // ==================================================
-    // GET INTERNSHIP
-    // ==================================================
+    // =================================================
+    // CHECK APPLICATION
+    // =================================================
 
-    const getInternshipQuery = `
+    const applicationQuery = `
         SELECT
-            id,
-            title,
-            company,
-            posted_by,
-            is_approved,
-            verification_status
-        FROM internships
-        WHERE id = ?
+            a.id,
+            a.student_id,
+            a.status,
+
+            i.id AS internship_id,
+            i.title AS internship_title,
+            i.posted_by
+
+        FROM applications a
+
+        INNER JOIN internships i
+            ON a.internship_id = i.id
+
+        WHERE a.id = ?
+          AND i.posted_by = ?
     `;
 
 
     db.query(
-        getInternshipQuery,
-        [internshipId],
+        applicationQuery,
+        [application_id, employerId],
         (err, results) => {
 
             if (err) {
 
                 console.error(
-                    'Get Internship Error:',
+                    "APPLICATION CHECK ERROR:",
                     err
                 );
 
                 return res.status(500).json({
+                    success: false,
                     message:
-                        'Database error: ' +
-                        err.message
+                        "Failed to check application.",
+                    error: err.message
                 });
             }
 
 
-            if (
-                results.length === 0
-            ) {
+            if (!results || results.length === 0) {
 
                 return res.status(404).json({
+                    success: false,
                     message:
-                        'Internship not found.'
+                        "Application not found or does not belong to this employer."
                 });
             }
 
 
-            const internship =
-                results[0];
+            const application = results[0];
 
 
-            // ==================================================
-            // APPROVE
-            // ==================================================
-
-            if (status === 'Approved') {
-
-                const approveQuery = `
-                    UPDATE internships
-                    SET
-                        is_approved = 1,
-                        verification_status = 'Approved'
-                    WHERE id = ?
-                `;
+            console.log(
+                "Application found:",
+                application
+            );
 
 
-                db.query(
-                    approveQuery,
-                    [internshipId],
-                    (updateErr) => {
+            // =================================================
+            // ONLY SHORTLISTED CAN HAVE INTERVIEW
+            // =================================================
 
-                        if (updateErr) {
+            if (application.status !== "Shortlisted") {
 
-                            console.error(
-                                'Approve Internship Error:',
-                                updateErr
-                            );
-
-                            return res.status(500).json({
-                                message:
-                                    'Failed to approve internship.',
-                                error:
-                                    updateErr.message
-                            });
-                        }
-
-
-                        // ==================================================
-                        // NOTIFY ALL STUDENTS
-                        //
-                        // Uses only:
-                        // user_id
-                        // title
-                        // message
-                        //
-                        // So it matches your existing application
-                        // notification code.
-                        // ==================================================
-
-                        const notificationQuery = `
-                            INSERT INTO notifications
-                            (
-                                user_id,
-                                title,
-                                message
-                            )
-
-                            SELECT
-                                id,
-                                ?,
-                                ?
-
-                            FROM users
-
-                            WHERE LOWER(role) = 'student'
-                        `;
-
-
-                        const notificationTitle =
-                            'New Internship Available';
-
-
-                        const notificationMessage =
-                            `A new internship "${internship.title}" at "${internship.company}" is now available. You can apply from the internships page.`;
-
-
-                        db.query(
-                            notificationQuery,
-                            [
-                                notificationTitle,
-                                notificationMessage
-                            ],
-                            (notificationErr) => {
-
-                                if (notificationErr) {
-
-                                    console.error(
-                                        'Student Notification Error:',
-                                        notificationErr
-                                    );
-
-                                    // Approval already succeeded.
-                                    // Do not return 500 because
-                                    // notification failed.
-                                }
-
-
-                                return res.json({
-
-                                    message:
-                                        'Internship approved successfully and students have been notified.',
-
-                                    internshipId:
-                                        internshipId,
-
-                                    status:
-                                        'Approved'
-                                });
-                            }
-                        );
-                    }
-                );
-
-                return;
+                return res.status(400).json({
+                    success: false,
+                    message:
+                        "Only shortlisted applications can be scheduled for interview."
+                });
             }
 
 
-            // ==================================================
-            // REJECT
-            // ==================================================
+            // =================================================
+            // STUDENT ID
+            // =================================================
 
-            const rejectQuery = `
-                UPDATE internships
-                SET
-                    is_approved = 0,
-                    verification_status = 'Rejected'
-                WHERE id = ?
+            const studentId = application.student_id;
+
+
+            if (!studentId) {
+
+                return res.status(400).json({
+                    success: false,
+                    message:
+                        "Student ID not found for this application."
+                });
+            }
+
+
+            // =================================================
+            // CHECK EXISTING INTERVIEW
+            // =================================================
+
+            const existingQuery = `
+                SELECT id
+                FROM interviews
+                WHERE application_id = ?
+                  AND status = 'Scheduled'
             `;
 
 
             db.query(
-                rejectQuery,
-                [internshipId],
-                (updateErr) => {
+                existingQuery,
+                [application_id],
+                (existingErr, existingResults) => {
 
-                    if (updateErr) {
+                    if (existingErr) {
 
                         console.error(
-                            'Reject Internship Error:',
-                            updateErr
+                            "EXISTING INTERVIEW CHECK ERROR:",
+                            existingErr
                         );
 
                         return res.status(500).json({
+                            success: false,
                             message:
-                                'Failed to reject internship.',
-                            error:
-                                updateErr.message
+                                "Failed to check existing interview.",
+                            error: existingErr.message
                         });
                     }
 
 
-                    // ==================================================
-                    // NOTIFY EMPLOYER
-                    // ==================================================
+                    if (
+                        existingResults &&
+                        existingResults.length > 0
+                    ) {
 
-                    const notificationQuery = `
-                        INSERT INTO notifications
+                        return res.status(400).json({
+                            success: false,
+                            message:
+                                "An interview is already scheduled for this application."
+                        });
+                    }
+
+
+                    // =================================================
+                    // INSERT INTERVIEW
+                    // =================================================
+
+                    const insertQuery = `
+                        INSERT INTO interviews
                         (
-                            user_id,
-                            title,
-                            message
+                            application_id,
+                            student_id,
+                            employer_id,
+                            interview_date,
+                            interview_time,
+                            mode,
+                            meeting_link,
+                            location,
+                            notes
                         )
-                        VALUES (?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     `;
 
 
-                    const message =
-                        `Your internship "${internship.title}" has been rejected by admin.`;
+                    const values = [
+                        application_id,
+                        studentId,
+                        employerId,
+                        interview_date,
+                        interview_time,
+                        mode,
+                        mode === "Online"
+                            ? (meeting_link || null)
+                            : null,
+                        mode === "Offline"
+                            ? (location || null)
+                            : null,
+                        notes || null
+                    ];
+
+
+                    console.log(
+                        "INSERT VALUES:",
+                        values
+                    );
 
 
                     db.query(
-                        notificationQuery,
-                        [
-                            internship.posted_by,
-                            'Internship Rejected',
-                            message
-                        ],
-                        (notificationErr) => {
+                        insertQuery,
+                        values,
+                        (insertErr, result) => {
 
-                            if (notificationErr) {
+                            if (insertErr) {
 
                                 console.error(
-                                    'Employer Notification Error:',
-                                    notificationErr
+                                    "================================="
                                 );
+
+                                console.error(
+                                    "INSERT INTERVIEW ERROR:"
+                                );
+
+                                console.error(insertErr);
+
+                                console.error(
+                                    "================================="
+                                );
+
+
+                                return res.status(500).json({
+                                    success: false,
+                                    message:
+                                        "Failed to schedule interview.",
+                                    error:
+                                        insertErr.message
+                                });
                             }
 
 
-                            return res.json({
+                            console.log(
+                                "Interview created:",
+                                result.insertId
+                            );
 
-                                message:
-                                    'Internship rejected successfully.',
 
-                                internshipId:
-                                    internshipId,
+                            // =================================================
+                            // STUDENT NOTIFICATION
+                            // =================================================
 
-                                status:
-                                    'Rejected'
-                            });
+                            const notificationTitle =
+                                "📅 Interview Scheduled";
+
+
+                            const notificationMessage =
+                                `Your interview for "${application.internship_title}" has been scheduled on ${interview_date} at ${interview_time}.`;
+
+
+                            const notificationQuery = `
+                                INSERT INTO notifications
+                                (
+                                    user_id,
+                                    title,
+                                    message
+                                )
+                                SELECT
+                                    s.user_id,
+                                    ?,
+                                    ?
+                                FROM students s
+                                WHERE s.id = ?
+                            `;
+
+
+                            db.query(
+                                notificationQuery,
+                                [
+                                    notificationTitle,
+                                    notificationMessage,
+                                    studentId
+                                ],
+                                (notificationErr) => {
+
+                                    if (notificationErr) {
+
+                                        console.error(
+                                            "INTERVIEW NOTIFICATION ERROR:",
+                                            notificationErr
+                                        );
+
+                                        // Interview already created,
+                                        // so don't fail the whole request.
+                                    }
+
+
+                                    // =================================================
+                                    // SUCCESS
+                                    // =================================================
+
+                                    return res.status(201).json({
+
+                                        success: true,
+
+                                        message:
+                                            "Interview scheduled successfully.",
+
+                                        interview_id:
+                                            result.insertId
+                                    });
+                                }
+                            );
                         }
                     );
                 }
             );
+        }
+    );
+};
+
+
+// =====================================================
+// GET EMPLOYER INTERVIEWS
+// =====================================================
+
+exports.getEmployerInterviews = (req, res) => {
+
+    const employerId = req.user.id;
+
+
+    const query = `
+        SELECT
+            iv.id,
+            iv.application_id,
+            iv.student_id,
+            iv.interview_date,
+            iv.interview_time,
+            iv.mode,
+            iv.meeting_link,
+            iv.location,
+            iv.notes,
+            iv.status,
+
+            a.full_name,
+
+            i.title AS internship_title
+
+        FROM interviews iv
+
+        INNER JOIN applications a
+            ON iv.application_id = a.id
+
+        INNER JOIN internships i
+            ON a.internship_id = i.id
+
+        WHERE iv.employer_id = ?
+
+        ORDER BY
+            iv.interview_date ASC,
+            iv.interview_time ASC
+    `;
+
+
+    db.query(
+        query,
+        [employerId],
+        (err, results) => {
+
+            if (err) {
+
+                console.error(
+                    "GET EMPLOYER INTERVIEWS ERROR:",
+                    err
+                );
+
+                return res.status(500).json({
+                    success: false,
+                    message:
+                        "Failed to load employer interviews.",
+                    error: err.message
+                });
+            }
+
+
+            res.json({
+                success: true,
+                interviews: results
+            });
+        }
+    );
+};
+
+
+// =====================================================
+// GET STUDENT INTERVIEWS
+// =====================================================
+
+exports.getStudentInterviews = (req, res) => {
+
+    const userId = req.user.id;
+
+
+    const query = `
+        SELECT
+            iv.id,
+            iv.application_id,
+            iv.interview_date,
+            iv.interview_time,
+            iv.mode,
+            iv.meeting_link,
+            iv.location,
+            iv.notes,
+            iv.status,
+
+            i.title AS internship_title
+
+        FROM interviews iv
+
+        INNER JOIN applications a
+            ON iv.application_id = a.id
+
+        INNER JOIN internships i
+            ON a.internship_id = i.id
+
+        INNER JOIN students s
+            ON iv.student_id = s.id
+
+        WHERE s.user_id = ?
+
+        ORDER BY
+            iv.interview_date ASC,
+            iv.interview_time ASC
+    `;
+
+
+    db.query(
+        query,
+        [userId],
+        (err, results) => {
+
+            if (err) {
+
+                console.error(
+                    "GET STUDENT INTERVIEWS ERROR:",
+                    err
+                );
+
+                return res.status(500).json({
+                    success: false,
+                    message:
+                        "Failed to load student interviews.",
+                    error: err.message
+                });
+            }
+
+
+            res.json({
+                success: true,
+                interviews: results
+            });
+        }
+    );
+};
+
+
+// =====================================================
+// CANCEL INTERVIEW
+// =====================================================
+
+exports.cancelInterview = (req, res) => {
+
+    const interviewId = req.params.id;
+    const employerId = req.user.id;
+
+
+    const query = `
+        UPDATE interviews
+        SET status = 'Cancelled'
+        WHERE id = ?
+          AND employer_id = ?
+    `;
+
+
+    db.query(
+        query,
+        [interviewId, employerId],
+        (err, result) => {
+
+            if (err) {
+
+                console.error(
+                    "CANCEL INTERVIEW ERROR:",
+                    err
+                );
+
+                return res.status(500).json({
+                    success: false,
+                    message:
+                        "Failed to cancel interview.",
+                    error: err.message
+                });
+            }
+
+
+            if (result.affectedRows === 0) {
+
+                return res.status(404).json({
+                    success: false,
+                    message:
+                        "Interview not found or unauthorized."
+                });
+            }
+
+
+            res.json({
+                success: true,
+                message:
+                    "Interview cancelled successfully."
+            });
         }
     );
 };

@@ -50,7 +50,7 @@ exports.register = async (req, res) => {
         const allowedRoles = [
             'student',
             'employer',
-            'admin'
+            
         ];
 
         if (!allowedRoles.includes(userRole)) {

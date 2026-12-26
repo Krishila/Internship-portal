@@ -678,3 +678,57 @@
         font-size: 8px;
     }
 }
+/* =====================================================
+   SHORTLISTED STATUS
+===================================================== */
+
+.status-badge.shortlisted {
+    background: #fff7ed;
+    color: #c2410c;
+    border: 1px solid #fed7aa;
+}
+
+
+/* =====================================================
+   SHORTLISTED MESSAGE
+===================================================== */
+
+.shortlisted-message {
+    margin-top: 22px;
+    padding: 16px 18px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    border-radius: 10px;
+}
+
+.shortlisted-icon {
+    width: 36px;
+    height: 36px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background: #ffedd5;
+    border-radius: 50%;
+
+    font-size: 18px;
+}
+
+.shortlisted-message strong {
+    display: block;
+    color: #9a3412;
+    font-size: 14px;
+    margin-bottom: 4px;
+}
+
+.shortlisted-message p {
+    margin: 0;
+    color: #7c2d12;
+    font-size: 13px;
+    line-height: 1.5;
+}
